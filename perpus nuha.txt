@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Perpustakaan</title>
+    <!-- Tailwind CSS CDN untuk styling modern dan responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+    </style>
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, query, addDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Global variables for Firebase access
+        window.initializeApp = initializeApp;
+        window.getAuth = getAuth;
+        window.signInAnonymously = signInAnonymously;
+        window.signInWithCustomToken = signInWithCustomToken;
+        window.onAuthStateChanged = onAuthStateChanged;
+        window.getFirestore = getFirestore;
+        window.doc = doc;
+        window.setDoc = setDoc;
+        window.onSnapshot = onSnapshot;
+        window.collection = collection;
+        window.query = query;
+        window.addDoc = addDoc;
+        window.getDoc = getDoc;
+    </script>
+</head>
+<body class="bg-gray-100 p-8 min-h-screen relative">
+    <div id="loadingOverlay" class="loading-overlay hidden">
+        <p class="text-lg text-gray-700">Memuat data...</p>
+    </div>
+    <div class="max-w-6xl mx-auto bg-white p-8 rounded-xl shadow-lg">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-2">Sistem Peminjaman & Koleksi Buku Perpustakaan</h1>
+        <p class="text-center text-gray-600 mb-2">Kelola data buku, anggota siswa, dan peminjaman dengan mudah.</p>
+        <div class="text-center text-sm text-gray-500 mb-6">ID Pengguna Anda: <span id="userIdDisplay" class="font-mono text-gray-800 bg-gray-200 px-2 py-1 rounded-md">Memuat...</span></div>
+        <div class="text-center text-sm text-gray-500 mb-6">ID Aplikasi (Untuk Berbagi): <span id="appIdDisplay" class="font-mono text-gray-800 bg-gray-200 px-2 py-1 rounded-md">Memuat...</span></div>
+
+        <!-- Bagian Koleksi Buku -->
+        <div class="bg-indigo-50 p-6 rounded-lg mb-8">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-semibold text-indigo-800">Kelola Koleksi Buku</h2>
+                <button id="downloadBookBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-md text-sm transition-colors duration-200">
+                    Unduh Data Buku
+                </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
+                <div>
+                    <label for="bookId" class="block text-sm font-medium text-gray-700">ID Buku</label>
+                    <input type="text" id="bookId" placeholder="cth: B001" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2 border">
+                </div>
+                <div>
+                    <label for="bookTitle" class="block text-sm font-medium text-gray-700">Judul Buku</label>
+                    <input type="text" id="bookTitle" placeholder="Masukkan judul buku" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2 border">
+                </div>
+                <div>
+                    <label for="bookAuthor" class="block text-sm font-medium text-gray-700">Penulis</label>
+                    <input type="text" id="bookAuthor" placeholder="Masukkan nama penulis" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2 border">
+                </div>
+            </div>
+            <button id="addBookBtn" class="w-full py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors duration-200">
+                Tambahkan Buku
+            </button>
+            <div class="mt-6 overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID Buku</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Judul</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Penulis</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bookTableBody" class="bg-white divide-y divide-gray-200">
+                        <!-- Koleksi buku akan dimasukkan di sini oleh JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Bagian Data Anggota Siswa -->
+        <div class="bg-purple-50 p-6 rounded-lg mb-8">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-semibold text-purple-800">Kelola Data Anggota Siswa</h2>
+                <button id="downloadStudentBtn" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-md text-sm transition-colors duration-200">
+                    Unduh Data Siswa
+                </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
+                <div>
+                    <label for="studentId" class="block text-sm font-medium text-gray-700">ID Siswa</label>
+                    <input type="text" id="studentId" placeholder="cth: S001" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring focus:ring-purple-200 focus:ring-opacity-50 p-2 border">
+                </div>
+                <div>
+                    <label for="studentName" class="block text-sm font-medium text-gray-700">Nama Siswa</label>
+                    <input type="text" id="studentName" placeholder="Masukkan nama siswa" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring focus:ring-purple-200 focus:ring-opacity-50 p-2 border">
+                </div>
+                <div>
+                    <label for="studentClass" class="block text-sm font-medium text-gray-700">Kelas</label>
+                    <input type="text" id="studentClass" placeholder="cth: VII A" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-purple-500 focus:ring focus:ring-purple-200 focus:ring-opacity-50 p-2 border">
+                </div>
+            </div>
+            <button id="addStudentBtn" class="w-full py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition-colors duration-200">
+                Tambahkan Siswa
+            </button>
+            <div class="mt-6 overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID Siswa</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nama</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Kelas</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentTableBody" class="bg-white divide-y divide-gray-200">
+                        <!-- Data siswa akan dimasukkan di sini oleh JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Bagian Input Data Peminjaman -->
+        <div class="bg-blue-50 p-6 rounded-lg mb-6">
+            <h2 class="text-2xl font-semibold text-blue-800 mb-4">Input Data Peminjaman Baru</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                    <label for="loanStudentId" class="block text-sm font-medium text-gray-700">ID Siswa Peminjam</label>
+                    <input type="text" id="loanStudentId" placeholder="Masukkan ID Siswa" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 focus:ring-opacity-50 p-2 border">
+                </div>
+                <div>
+                    <label for="loanBookId" class="block text-sm font-medium text-gray-700">ID Buku yang Dipinjam</label>
+                    <input type="text" id="loanBookId" placeholder="Masukkan ID Buku" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 focus:ring-opacity-50 p-2 border">
+                </div>
+                <div>
+                    <label for="borrowDate" class="block text-sm font-medium text-gray-700">Tanggal Pinjam</label>
+                    <input type="date" id="borrowDate" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 focus:ring-opacity-50 p-2 border">
+                </div>
+            </div>
+            <button id="addLoanBtn" class="mt-6 w-full py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors duration-200">
+                Tambahkan Peminjaman
+            </button>
+        </div>
+
+        <!-- Bagian Tabel Data Peminjaman -->
+        <div class="bg-white p-6 rounded-lg shadow-inner">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-semibold text-gray-800">Data Peminjaman Buku</h2>
+                <button id="downloadLoanBtn" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-md text-sm transition-colors duration-200">
+                    Unduh Data Peminjaman
+                </button>
+            </div>
+            <div id="messageBox" class="p-3 mb-4 text-center text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hidden"></div>
+            
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                Nama Siswa
+                            </th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                ID Buku
+                            </th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                Judul Buku
+                            </th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                Tanggal Pinjam
+                            </th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                Tanggal Kembali
+                            </th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                Status
+                            </th>
+                            <th scope="col" class="relative px-6 py-3">
+                                <span class="sr-only">Aksi</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="loanTableBody" class="bg-white divide-y divide-gray-200">
+                        <!-- Data peminjaman akan dimasukkan di sini oleh JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const userIdDisplay = document.getElementById('userIdDisplay');
+        const appIdDisplay = document.getElementById('appIdDisplay');
+
+        // --- Firebase Initialization ---
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        if (!firebaseConfig.apiKey) {
+            console.error("Firebase config is missing. App will not function correctly.");
+            alert('Firebase configuration is missing.');
+        }
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        let userId = '';
+
+        // --- Data Caching ---
+        let studentsData = [];
+        let booksData = [];
+        let loansData = [];
+        
+        // --- Referensi Elemen HTML ---
+        const loanStudentIdInput = document.getElementById('loanStudentId');
+        const loanBookIdInput = document.getElementById('loanBookId');
+        const borrowDateInput = document.getElementById('borrowDate');
+        const addLoanBtn = document.getElementById('addLoanBtn');
+        const loanTableBody = document.getElementById('loanTableBody');
+        const messageBox = document.getElementById('messageBox');
+        
+        const bookIdInput = document.getElementById('bookId');
+        const bookTitleInput = document.getElementById('bookTitle');
+        const bookAuthorInput = document.getElementById('bookAuthor');
+        const addBookBtn = document.getElementById('addBookBtn');
+        const bookTableBody = document.getElementById('bookTableBody');
+        const downloadBookBtn = document.getElementById('downloadBookBtn');
+
+        const studentIdInput = document.getElementById('studentId');
+        const studentNameInput = document.getElementById('studentName');
+        const studentClassInput = document.getElementById('studentClass');
+        const addStudentBtn = document.getElementById('addStudentBtn');
+        const studentTableBody = document.getElementById('studentTableBody');
+        const downloadStudentBtn = document.getElementById('downloadStudentBtn');
+        const downloadLoanBtn = document.getElementById('downloadLoanBtn');
+
+        // --- Fungsi Utilitas ---
+        function showMessage(text, isError = false) {
+            messageBox.textContent = text;
+            messageBox.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-gray-100', 'text-gray-600');
+            if (isError) {
+                messageBox.classList.add('bg-red-100', 'text-red-700');
+            } else {
+                messageBox.classList.add('bg-gray-100', 'text-gray-600');
+            }
+            setTimeout(() => {
+                messageBox.classList.add('hidden');
+            }, 3000);
+        }
+
+        function downloadCSV(data, filename) {
+            const replacer = (key, value) => value === null ? '' : value;
+            const header = Object.keys(data[0] || {});
+            const csv = [
+                header.join(','),
+                ...data.map(row => header.map(fieldName => JSON.stringify(row[fieldName], replacer)).join(','))
+            ].join('\r\n');
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            if (link.download !== undefined) {
+                const url = URL.createObjectURL(blob);
+                link.setAttribute('href', url);
+                link.setAttribute('download', filename);
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        }
+
+        // --- Firebase Operations ---
+        async function saveDataToFirestore(data, docName) {
+            if (!userId) {
+                console.error("User not authenticated.");
+                return;
+            }
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'users', userId, 'data', docName);
+                await setDoc(docRef, { data: data });
+            } catch (e) {
+                console.error("Error writing document: ", e);
+                showMessage('Gagal menyimpan data.', true);
+            }
+        }
+
+        function setupRealtimeListeners() {
+            if (!userId) {
+                console.error("User not authenticated. Cannot set up listeners.");
+                return;
+            }
+
+            // Students Listener
+            const studentsDocRef = doc(db, 'artifacts', appId, 'users', userId, 'data', 'students');
+            onSnapshot(studentsDocRef, (docSnap) => {
+                if (docSnap.exists() && docSnap.data().data) {
+                    studentsData = docSnap.data().data;
+                } else {
+                    studentsData = [];
+                }
+                renderStudents();
+            }, (error) => {
+                console.error("Error listening to students data:", error);
+            });
+
+            // Books Listener
+            const booksDocRef = doc(db, 'artifacts', appId, 'users', userId, 'data', 'books');
+            onSnapshot(booksDocRef, (docSnap) => {
+                if (docSnap.exists() && docSnap.data().data) {
+                    booksData = docSnap.data().data;
+                } else {
+                    booksData = [];
+                }
+                renderBooks();
+            }, (error) => {
+                console.error("Error listening to books data:", error);
+            });
+
+            // Loans Listener
+            const loansDocRef = doc(db, 'artifacts', appId, 'users', userId, 'data', 'loans');
+            onSnapshot(loansDocRef, (docSnap) => {
+                if (docSnap.exists() && docSnap.data().data) {
+                    loansData = docSnap.data().data;
+                } else {
+                    loansData = [];
+                }
+                renderLoans();
+            }, (error) => {
+                console.error("Error listening to loans data:", error);
+            });
+        }
+
+        // --- Fungsi untuk Mengelola Data Anggota Siswa ---
+        async function addStudent() {
+            const id = studentIdInput.value.trim().toUpperCase();
+            const name = studentNameInput.value.trim();
+            const studentClass = studentClassInput.value.trim();
+
+            if (!id || !name || !studentClass) {
+                showMessage('Harap isi semua kolom untuk menambahkan siswa.', true);
+                return;
+            }
+
+            if (studentsData.some(student => student.id === id)) {
+                showMessage('ID Siswa sudah ada, harap gunakan ID lain.', true);
+                return;
+            }
+
+            const newStudent = { id, name, studentClass };
+            studentsData.push(newStudent);
+            await saveDataToFirestore(studentsData, 'students');
+            showMessage('Siswa berhasil ditambahkan!');
+            
+            studentIdInput.value = '';
+            studentNameInput.value = '';
+            studentClassInput.value = '';
+        }
+
+        function renderStudents() {
+            studentTableBody.innerHTML = '';
+
+            if (studentsData.length === 0) {
+                studentTableBody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-gray-500">Belum ada anggota siswa.</td></tr>`;
+                return;
+            }
+
+            studentsData.forEach(student => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap">${student.id}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${student.name}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${student.studentClass}</td>
+                `;
+                studentTableBody.appendChild(row);
+            });
+        }
+
+        // --- Fungsi untuk Mengelola Koleksi Buku ---
+        async function addBook() {
+            const id = bookIdInput.value.trim().toUpperCase();
+            const title = bookTitleInput.value.trim();
+            const author = bookAuthorInput.value.trim();
+
+            if (!id || !title || !author) {
+                showMessage('Harap isi semua kolom untuk menambahkan buku.', true);
+                return;
+            }
+
+            if (booksData.some(book => book.id === id)) {
+                showMessage('ID Buku sudah ada, harap gunakan ID lain.', true);
+                return;
+            }
+
+            const newBook = { id, title, author, status: 'Tersedia' };
+            booksData.push(newBook);
+            await saveDataToFirestore(booksData, 'books');
+            showMessage('Buku berhasil ditambahkan!');
+            
+            bookIdInput.value = '';
+            bookTitleInput.value = '';
+            bookAuthorInput.value = '';
+        }
+
+        function renderBooks() {
+            bookTableBody.innerHTML = '';
+
+            if (booksData.length === 0) {
+                bookTableBody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-gray-500">Belum ada buku dalam koleksi.</td></tr>`;
+                return;
+            }
+
+            booksData.forEach(book => {
+                const row = document.createElement('tr');
+                const statusColor = book.status === 'Tersedia' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800';
+                
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap">${book.id}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${book.title}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${book.author}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusColor}">
+                            ${book.status}
+                        </span>
+                    </td>
+                `;
+                bookTableBody.appendChild(row);
+            });
+        }
+
+        // --- Fungsi untuk Mengelola Peminjaman ---
+        async function addLoan() {
+            const loanStudentId = loanStudentIdInput.value.trim().toUpperCase();
+            const loanBookId = loanBookIdInput.value.trim().toUpperCase();
+            const borrowDate = borrowDateInput.value;
+
+            if (!loanStudentId || !loanBookId || !borrowDate) {
+                showMessage('Harap isi semua kolom peminjaman.', true);
+                return;
+            }
+
+            const studentToLoan = studentsData.find(student => student.id === loanStudentId);
+            if (!studentToLoan) {
+                showMessage('ID Siswa tidak ditemukan. Harap tambahkan siswa terlebih dahulu.', true);
+                return;
+            }
+
+            const bookToLoan = booksData.find(book => book.id === loanBookId);
+            if (!bookToLoan) {
+                showMessage('ID Buku tidak ditemukan. Mohon periksa kembali.', true);
+                return;
+            }
+
+            if (bookToLoan.status === 'Dipinjam') {
+                showMessage('Buku ini sedang dipinjam. Tidak dapat dipinjamkan lagi.', true);
+                return;
+            }
+
+            // Update book status and save to Firestore
+            const updatedBooks = booksData.map(book =>
+                book.id === loanBookId ? { ...book, status: 'Dipinjam' } : book
+            );
+            await saveDataToFirestore(updatedBooks, 'books');
+
+            // Add new loan and save to Firestore
+            const newLoan = {
+                id: Date.now(),
+                studentId: loanStudentId,
+                studentName: studentToLoan.name,
+                bookId: loanBookId,
+                bookTitle: bookToLoan.title,
+                borrowDate,
+                returnDate: null,
+                status: 'Aktif'
+            };
+            
+            loansData.push(newLoan);
+            await saveDataToFirestore(loansData, 'loans');
+            showMessage('Peminjaman berhasil ditambahkan!');
+
+            loanStudentIdInput.value = '';
+            loanBookIdInput.value = '';
+            borrowDateInput.value = '';
+        }
+
+        async function markAsReturned(id) {
+            const updatedLoans = loansData.map(loan => {
+                if (loan.id === id) {
+                    return {
+                        ...loan,
+                        returnDate: new Date().toISOString().split('T')[0],
+                        status: 'Selesai'
+                    };
+                }
+                return loan;
+            });
+            await saveDataToFirestore(updatedLoans, 'loans');
+
+            const returnedLoan = loansData.find(loan => loan.id === id);
+            if (returnedLoan) {
+                const updatedBooks = booksData.map(book =>
+                    book.id === returnedLoan.bookId ? { ...book, status: 'Tersedia' } : book
+                );
+                await saveDataToFirestore(updatedBooks, 'books');
+            }
+
+            showMessage('Peminjaman telah ditandai sebagai selesai.');
+        }
+
+        function renderLoans() {
+            loanTableBody.innerHTML = '';
+
+            if (loansData.length === 0) {
+                loanTableBody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-gray-500">Belum ada data peminjaman.</td></tr>`;
+                return;
+            }
+
+            loansData.forEach(loan => {
+                const row = document.createElement('tr');
+                const statusColor = loan.status === 'Aktif' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
+                
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap">${loan.studentName}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${loan.bookId}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${loan.bookTitle}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${loan.borrowDate}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${loan.returnDate || 'Belum kembali'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusColor}">
+                            ${loan.status}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        ${loan.status === 'Aktif' ? `<button onclick="markAsReturned(${loan.id})" class="text-blue-600 hover:text-blue-900 transition-colors duration-200">Kembalikan</button>` : ''}
+                    </td>
+                `;
+                loanTableBody.appendChild(row);
+            });
+        }
+
+        // --- Event Listener ---
+        addBookBtn.addEventListener('click', addBook);
+        addStudentBtn.addEventListener('click', addStudent);
+        addLoanBtn.addEventListener('click', addLoan);
+        downloadBookBtn.addEventListener('click', () => {
+            if (booksData.length > 0) {
+                downloadCSV(booksData, 'data_buku.csv');
+            } else {
+                showMessage('Tidak ada data buku untuk diunduh.', true);
+            }
+        });
+        downloadStudentBtn.addEventListener('click', () => {
+            if (studentsData.length > 0) {
+                downloadCSV(studentsData, 'data_siswa.csv');
+            } else {
+                showMessage('Tidak ada data siswa untuk diunduh.', true);
+            }
+        });
+        downloadLoanBtn.addEventListener('click', () => {
+            if (loansData.length > 0) {
+                downloadCSV(loansData, 'data_peminjaman.csv');
+            } else {
+                showMessage('Tidak ada data peminjaman untuk diunduh.', true);
+            }
+        });
+        
+        window.markAsReturned = markAsReturned;
+
+        // --- Inisialisasi Aplikasi ---
+        document.addEventListener('DOMContentLoaded', async () => {
+            loadingOverlay.classList.remove('hidden');
+            appIdDisplay.textContent = appId;
+            
+            try {
+                // Check for custom auth token, sign in
+                if (typeof __initial_auth_token !== 'undefined') {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        userIdDisplay.textContent = userId;
+                        setupRealtimeListeners();
+                    } else {
+                        userIdDisplay.textContent = 'Tidak terautentikasi';
+                        loadingOverlay.classList.add('hidden');
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase Auth Error:", error);
+                showMessage("Terjadi kesalahan autentikasi.", true);
+                loadingOverlay.classList.add('hidden');
+            }
+            loadingOverlay.classList.add('hidden');
+        });
+    </script>
+</body>
+</html>
